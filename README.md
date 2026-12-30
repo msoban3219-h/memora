@@ -4,7 +4,9 @@
 
 React 19 · TypeScript · Express 5 · MongoDB · Redis and BullMQ · Gemini · Docker
 
-> **Status.** The app runs locally and its automated tests pass. It has not been deployed. The parts that need outside services (Gemini, Atlas Search, S3, email, Google sign-in) are written but have not been run against the real services yet. See [what is verified](docs/03-roadmap.md#verification).
+**Live app:** [memora-nine.vercel.app](https://memora-nine.vercel.app/)
+
+> **Status.** The web app is deployed. The parts that need outside services (Gemini, Atlas Search, S3, email, Google sign-in) are written but have not been run against the real services yet. See [what is verified](docs/03-roadmap.md#verification).
 
 ## What it does
 
