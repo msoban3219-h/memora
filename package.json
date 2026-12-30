@@ -1,0 +1,40 @@
+{
+  "name": "memora",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.22.0"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "db": "node scripts/dev-mongo.mjs",
+    "dev": "npm run build -w @memora/shared && concurrently -k -n db,shared,api,web -c yellow,gray,green,cyan \"npm run db\" \"npm run dev -w @memora/shared\" \"npm run dev -w @memora/api\" \"npm run dev -w @memora/web\"",
+    "dev:worker": "npm run dev:worker -w @memora/api",
+    "build": "npm run build -w @memora/shared && npm run build -w @memora/api && npm run build -w @memora/web",
+    "typecheck": "npm run build -w @memora/shared && npm run typecheck -w @memora/api && npm run typecheck -w @memora/web",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "test": "npm run test -w @memora/api && npm run test -w @memora/web",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "concurrently": "^10.1.0",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.1",
+    "mongodb": "^8.0.0",
+    "prettier": "^3.10.3",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "8.79",
+    "mongodb-memory-server-core": "^12.1.0"
+  },
+  "overrides": {
+    "htmlparser2": "^12.0.0"
+  }
+}

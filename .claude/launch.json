@@ -1,0 +1,41 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "db",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "db"],
+      "port": 27018
+    },
+    {
+      "name": "api",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev", "-w", "@memora/api"],
+      "port": 4000
+    },
+    {
+      "name": "api-test-ai",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev:test-ai", "-w", "@memora/api"],
+      "port": 4000
+    },
+    {
+      "name": "web",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev", "-w", "@memora/web"],
+      "port": 5173
+    },
+    {
+      "name": "api-built",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "start", "-w", "@memora/api"],
+      "port": 4000
+    },
+    {
+      "name": "web-built",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "preview", "-w", "@memora/web"],
+      "port": 5173
+    }
+  ]
+}

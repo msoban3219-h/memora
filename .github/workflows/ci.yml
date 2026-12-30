@@ -1,0 +1,65 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+concurrency: { group: 'ci-${{ github.ref }}', cancel-in-progress: true }
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [lint, format:check, typecheck, test, build]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - if: matrix.task == 'test'
+        uses: actions/cache@v4
+        with: { path: ~/.cache/mongodb-binaries, key: mongodb-7.0.28 }
+      - run: npm ci
+      - run: npm run build -w @memora/shared
+      - run: npm run ${{ matrix.task }}
+
+  # Real Redis (BullMQ) and real Atlas Search and Vector Search, which the normal tests replace.
+  integration:
+    runs-on: ubuntu-24.04
+    services:
+      redis: { image: 'redis:8-alpine', ports: ['6379:6379'] }
+      mongo:
+        image: mongodb/mongodb-atlas-local:8.0
+        ports: ['27017:27017']
+    env:
+      INTEGRATION_REDIS_URL: redis://localhost:6379
+      INTEGRATION_MONGODB_URI: mongodb://localhost:27017/memora-integration?directConnection=true
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run build -w @memora/shared
+      - run: npm run test:integration -w @memora/api
+
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: npm audit --omit=dev --audit-level=high
+
+  # Builds the images, starts everything and walks through sign-up, saving, processing and search.
+  docker:
+    runs-on: ubuntu-24.04
+    needs: check
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: node scripts/setup.mjs
+      - run: docker compose up -d --build --wait --wait-timeout 180
+      - run: node scripts/smoke.mjs http://localhost:8080
+      - if: failure()
+        run: docker compose logs --tail 100
