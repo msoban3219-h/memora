@@ -55,8 +55,8 @@ export async function enqueue<N extends JobName>(
   });
 }
 
-/** Starts BullMQ workers. Called by worker.ts. */
-export async function startWorkers(handlers: Handlers): Promise<() => Promise<void>> {
+/** Starts BullMQ workers. Called by worker.ts, or by server.ts when RUN_WORKER is set. */
+export async function startWorkers(handlers: Handlers, documentsAtOnce = 2): Promise<() => Promise<void>> {
   const connection = getRedis();
   if (!connection)
     throw new Error('The worker needs REDIS_URL. Without Redis, jobs run inside the API process.');
@@ -71,7 +71,11 @@ export async function startWorkers(handlers: Handlers): Promise<() => Promise<vo
     }
   };
   const workers = [
-    new Worker('memora-documents', process, { connection, concurrency: 2, lockDuration: 120_000 }),
+    new Worker('memora-documents', process, {
+      connection,
+      concurrency: documentsAtOnce,
+      lockDuration: 120_000,
+    }),
     new Worker('memora-maintenance', process, { connection, concurrency: 2 }),
   ];
   for (const worker of workers) {

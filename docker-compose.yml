@@ -3,7 +3,6 @@
 name: memora
 
 x-api: &api
-  build: { context: ., dockerfile: docker/api.Dockerfile }
   image: memora-api
   restart: unless-stopped
   environment: &api-env
@@ -13,6 +12,7 @@ x-api: &api
     TRUST_PROXY: 1
     MONGODB_URI: mongodb://mongo:27017/memora?replicaSet=rs0
     REDIS_URL: redis://redis:6379
+    RUN_WORKER: ${RUN_WORKER:-false}
     SMTP_URL: smtp://mail:1025
     JWT_SECRET: ${JWT_SECRET:?Run npm run setup first}
     FILE_URL_SECRET: ${FILE_URL_SECRET:?Run npm run setup first}
@@ -23,7 +23,7 @@ x-api: &api
     AI_DAILY_TOKEN_LIMIT: ${AI_DAILY_TOKEN_LIMIT:-300000}
     RAG_MIN_SIMILARITY: ${RAG_MIN_SIMILARITY:-0.45}
   volumes: [files:/data/files]
-  depends_on: &api-needs
+  depends_on:
     mongo: { condition: service_healthy }
     redis: { condition: service_healthy }
   security_opt: [no-new-privileges:true]
@@ -39,8 +39,11 @@ services:
     depends_on: { api: { condition: service_healthy } }
   api:
     <<: *api
+    # Only this service builds the image. Two builds of one name can fail with "already exists".
+    build: { context: ., dockerfile: docker/api.Dockerfile }
   worker:
     <<: *api
+    depends_on: { api: { condition: service_healthy } }
     command: ['node', 'dist/worker.js']
     # Reading untrusted documents happens here, so its memory is limited.
     mem_limit: 1g

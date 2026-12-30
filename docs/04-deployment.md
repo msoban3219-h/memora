@@ -14,6 +14,8 @@ This guide has not been carried out yet. Check each provider's current plans and
 | Email          | Any SMTP service, for password resets                                        |
 | Gemini         | A key with billing on, before inviting real users                            |
 
+For a small demo, one service is enough: set `RUN_WORKER=true` on the API and leave out the worker. It handles one document at a time. On hosts that pause idle services, jobs wait until the next visit.
+
 Do not use local file storage in production unless the API and worker share one disk.
 
 ## Steps

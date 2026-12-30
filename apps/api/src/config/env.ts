@@ -34,6 +34,7 @@ const schema = z
 
     MONGODB_URI: z.string().min(1),
     REDIS_URL: optional,
+    RUN_WORKER: flag(false),
 
     JWT_SECRET: z.string().min(32, 'Use at least 32 random characters'),
     FILE_URL_SECRET: z.string().min(32, 'Use at least 32 random characters'),
