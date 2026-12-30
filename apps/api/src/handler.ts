@@ -35,6 +35,7 @@ export async function handleRequest(
     res.writeHead(503, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({
+        success: false,
         error: { code: 'STARTING', message: 'Memora is not available right now. Please try again soon.' },
       }),
     );

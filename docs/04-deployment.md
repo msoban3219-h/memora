@@ -32,15 +32,15 @@ npm run setup -- --print
 
 Then add these in Vercel under **Settings → Environment Variables**, for **Production**:
 
-| Name              | Value                                                                               |
-| ----------------- | ----------------------------------------------------------------------------------- |
-| `MONGODB_URI`     | The address from step 1                                                             |
-| `WEB_URL`         | Your public address, such as `https://memora-nine.vercel.app`, without a last slash |
-| `JWT_SECRET`      | From the command                                                                    |
-| `FILE_URL_SECRET` | From the command                                                                    |
-| `ENCRYPTION_KEY`  | From the command. Keep a copy: if it changes, two-factor sign-in stops working      |
-| `CRON_SECRET`     | From the command                                                                    |
-| `GEMINI_API_KEY`  | Your key. Without it the AI features stay off                                       |
+| Name              | Value                                                                                |
+| ----------------- | ------------------------------------------------------------------------------------ |
+| `MONGODB_URI`     | The address from step 1                                                              |
+| `WEB_URL`         | Your public address, such as `https://your-project.vercel.app`, without a last slash |
+| `JWT_SECRET`      | From the command                                                                     |
+| `FILE_URL_SECRET` | From the command                                                                     |
+| `ENCRYPTION_KEY`  | From the command. Keep a copy: if it changes, two-factor sign-in stops working       |
+| `CRON_SECRET`     | From the command                                                                     |
+| `GEMINI_API_KEY`  | Your key. Without it the AI features stay off                                        |
 
 Never put these in the repository. Settings apply to the next deployment, so choose **Redeploy** after a change.
 
@@ -54,12 +54,13 @@ It creates one account and deletes it. Then sign up yourself, upload a PDF and a
 
 ### If something is wrong
 
-| You see                             | Usual reason                                                                            |
-| ----------------------------------- | --------------------------------------------------------------------------------------- |
-| "Memora is not available right now" | A setting is missing or Atlas refuses the connection. **Vercel → Logs** names which one |
-| Sign-in answers "not allowed"       | `WEB_URL` is not exactly the address in the browser                                     |
-| `/api/health/ready` shows an error  | The database cannot be reached: check Network Access and the password                   |
-| AI features are off                 | `GEMINI_API_KEY` is missing, or AI is not allowed in Settings → AI and privacy          |
+| You see                             | Usual reason                                                                                                |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| "Memora is not set up yet"          | The message names the settings to correct. They belong to one Vercel project and are not shared with others |
+| "Memora is not available right now" | Usually Atlas refuses the connection. **Vercel → Logs** has the details                                     |
+| Sign-in answers "not allowed"       | `WEB_URL` is not exactly the address in the browser                                                         |
+| `/api/health/ready` shows an error  | The database cannot be reached: check Network Access and the password                                       |
+| AI features are off                 | `GEMINI_API_KEY` is missing, or AI is not allowed in Settings → AI and privacy                              |
 
 ### Limits of the free setup
 

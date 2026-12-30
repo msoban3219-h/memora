@@ -4,7 +4,7 @@
 
 Next.js 16 · React 19 · TypeScript · Express 5 · MongoDB · Gemini · Vercel · Docker
 
-**Live app:** [memora-nine.vercel.app](https://memora-nine.vercel.app/)
+**Live app:** [memora-5.vercel.app](https://memora-5.vercel.app/)
 
 > **Status.** Website and API run as one Next.js app, tested locally as a production build with Vercel's settings and real Gemini calls. Atlas Search, S3, email and Google sign-in have not been run against the hosted services yet. See [what is verified](docs/03-roadmap.md#verification).
 

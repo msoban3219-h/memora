@@ -128,7 +128,9 @@ if (!parsed.success) {
   const problems = parsed.error.issues
     .map((issue) => `  ${issue.path.join('.')}: ${issue.message}`)
     .join('\n');
-  throw new Error(`Invalid environment. See .env.example.\n${problems}`);
+  // Only the names, never the values, so that a host can say what to correct.
+  const settings = [...new Set(parsed.error.issues.map((issue) => issue.path.join('.')))];
+  throw Object.assign(new Error(`Invalid environment. See .env.example.\n${problems}`), { settings });
 }
 
 export const env = parsed.data;
