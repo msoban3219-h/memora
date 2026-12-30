@@ -4,6 +4,7 @@ import { ChatGoogle } from '@langchain/google';
 import type { z } from 'zod';
 import { EMBEDDING_DIMENSIONS, env } from '../config/env.js';
 import type { TokenUsage } from '../modules/usage/usage.model.js';
+import { streamWithFallback } from './fallback.js';
 
 export interface ChatTurn {
   role: 'user' | 'assistant';
@@ -12,6 +13,8 @@ export interface ChatTurn {
 export interface StreamPart {
   text: string;
   usage?: TokenUsage;
+  /** The model that wrote this. Differs from the requested one when that was busy. */
+  model?: string;
 }
 
 /** Everything the app needs from an AI vendor. Business code never imports a vendor SDK. */
@@ -23,7 +26,7 @@ export interface AiProvider {
     system: string;
     prompt: string;
     model?: string;
-  }): Promise<{ data: T; usage: TokenUsage }>;
+  }): Promise<{ data: T; usage: TokenUsage; model?: string }>;
   stream(request: {
     system: string;
     turns: ChatTurn[];
@@ -76,7 +79,7 @@ class GeminiProvider implements AiProvider {
   }
 
   private chat(model: string) {
-    return new ChatGoogle({ apiKey: this.apiKey, model, maxRetries: 2 });
+    return new ChatGoogle({ apiKey: this.apiKey, model, maxRetries: 1 });
   }
 
   async structured<T extends Record<string, unknown>>(request: {
@@ -85,24 +88,37 @@ class GeminiProvider implements AiProvider {
     prompt: string;
     model?: string;
   }) {
-    const chain = this.chat(request.model ?? env.AI_FAST_MODEL).withStructuredOutput<T>(request.schema, {
-      includeRaw: true,
-    });
-    const result = await chain.invoke(
-      toMessages(request.system, [{ role: 'user', content: request.prompt }]),
+    const messages = toMessages(request.system, [{ role: 'user', content: request.prompt }]);
+    const results = streamWithFallback(
+      [request.model ?? env.AI_FAST_MODEL, env.AI_FAST_MODEL],
+      async (model, signal) => {
+        const chain = this.chat(model).withStructuredOutput<T>(request.schema, { includeRaw: true });
+        const result = await chain.invoke(messages, { signal });
+        return (async function* () {
+          yield await Promise.resolve(result);
+        })();
+      },
+      { patienceMs: 45_000 },
     );
-    // Validate again: the model's output is untrusted input like any other.
-    return {
-      data: request.schema.parse(result.parsed),
-      usage: readUsage(result.raw) ?? { inputTokens: 0, outputTokens: 0 },
-    };
+    for await (const { part, model } of results) {
+      // Validate again: the model's output is untrusted input like any other.
+      return {
+        data: request.schema.parse(part.parsed),
+        usage: readUsage(part.raw) ?? { inputTokens: 0, outputTokens: 0 },
+        model,
+      };
+    }
+    throw new Error('The model returned nothing');
   }
 
   async *stream(request: { system: string; turns: ChatTurn[]; model: string; signal?: AbortSignal }) {
-    const stream = await this.chat(request.model).stream(toMessages(request.system, request.turns), {
-      signal: request.signal,
-    });
-    for await (const part of stream) yield { text: part.text, usage: readUsage(part) };
+    const messages = toMessages(request.system, request.turns);
+    const stream = streamWithFallback(
+      [request.model, env.AI_FAST_MODEL],
+      (model, signal) => this.chat(model).stream(messages, { signal }),
+      { patienceMs: 15_000, signal: request.signal },
+    );
+    for await (const { part, model } of stream) yield { text: part.text, usage: readUsage(part), model };
   }
 
   async ocr(image: Buffer, mimeType: string) {

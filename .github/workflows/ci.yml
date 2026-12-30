@@ -59,12 +59,20 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: 24 }
       - run: node scripts/setup.mjs
-      - run: docker compose up -d --build --wait --wait-timeout 180
+      - name: Build and start everything
+        shell: bash
+        run: docker compose --progress plain up -d --build --wait --wait-timeout 180 2>&1 | tee start.log
       - run: node scripts/smoke.mjs http://localhost:8080
       - name: Again, with the worker inside the API
         run: |
           docker compose rm --stop --force worker
           RUN_WORKER=true docker compose up -d --wait --wait-timeout 120 api web
           node scripts/smoke.mjs http://localhost:8080
-      - if: failure()
-        run: docker compose logs --tail 100
+      - name: Show what went wrong
+        if: failure()
+        run: |
+          docker compose ps -a > state.log 2>&1 || true
+          docker compose logs --tail 100 2>&1 | tee services.log
+          tail -n 25 services.log >> state.log
+          node scripts/annotate.mjs Start start.log
+          node scripts/annotate.mjs Services state.log

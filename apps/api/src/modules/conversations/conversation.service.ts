@@ -202,6 +202,7 @@ export async function* answerQuestion(
 
   let content = '';
   let sources: Source[] = [];
+  let usedModel = model;
   const usage = { inputTokens: 0, outputTokens: 0 };
   try {
     const plan = await planQuestion(ai, userId, question, history);
@@ -219,6 +220,7 @@ export async function* answerQuestion(
 
     const turns: ChatTurn[] = [...history, { role: 'user', content: buildPrompt(question, sources) }];
     for await (const part of ai.stream({ system: ANSWER_RULES, turns, model, signal })) {
+      usedModel = part.model ?? usedModel;
       if (part.usage) {
         usage.inputTokens += part.usage.inputTokens;
         usage.outputTokens += part.usage.outputTokens;
@@ -235,7 +237,7 @@ export async function* answerQuestion(
       content: checked.text,
       grounded: cited.length > 0,
       citations: checked.used.map(fromSource),
-      model,
+      model: usedModel,
       ...usage,
     });
     yield { type: 'done', message, conversationTitle: conversation.title };
@@ -246,7 +248,7 @@ export async function* answerQuestion(
       content: checked.text,
       status: stopped ? 'stopped' : 'failed',
       citations: checked.used.map(fromSource),
-      model,
+      model: usedModel,
       ...usage,
     });
     if (stopped) return;
@@ -255,6 +257,6 @@ export async function* answerQuestion(
       ? { type: 'error', code: error.code, message: error.message }
       : { type: 'error', code: 'AI_FAILED', message: 'The answer could not be completed. Please try again.' };
   } finally {
-    if (usage.inputTokens || usage.outputTokens) await recordUsage(userId, 'chat', model, usage);
+    if (usage.inputTokens || usage.outputTokens) await recordUsage(userId, 'chat', usedModel, usage);
   }
 }

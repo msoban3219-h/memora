@@ -123,8 +123,12 @@ try {
         system: ANSWER_RULES,
         turns: [{ role: 'user', content: buildPrompt(q, sources) }],
         model: env.AI_CHAT_MODEL,
-      }))
+      })) {
+        // A score must not mix two models.
+        if (part.model !== env.AI_CHAT_MODEL)
+          throw new Error(`${env.AI_CHAT_MODEL} is busy. Try later, or set AI_CHAT_MODEL to another model.`);
         text += part.text;
+      }
     const { used } = checkCitations(text, sources);
     const passed = title
       ? used.some((source) => source.title === title) &&

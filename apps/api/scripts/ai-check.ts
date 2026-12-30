@@ -37,14 +37,17 @@ await check(`Structured output (${env.AI_FAST_MODEL})`, async () => {
 });
 await check(`Streaming (${env.AI_CHAT_MODEL})`, async () => {
   let text = '';
+  let model: string | undefined;
   for await (const part of ai.stream({
     system: 'Answer in one word.',
     turns: [{ role: 'user', content: 'Say hello.' }],
     model: env.AI_CHAT_MODEL,
-  }))
+  })) {
     text += part.text;
+    model = part.model;
+  }
   if (!text.trim()) throw new Error('The answer was empty');
-  return text.trim();
+  return `${text.trim()}${model === env.AI_CHAT_MODEL ? '' : ` (it was busy, so ${model} answered)`}`;
 });
 await check(`Reading images (${env.AI_FAST_MODEL})`, async () => {
   const canvas = createCanvas(420, 90);
