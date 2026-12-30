@@ -307,9 +307,10 @@ The stream sends `sources`, `delta`, `done` and `error` events. The browser read
 
 ### Operations
 
-| Method | Path          | Purpose                                   |
-| ------ | ------------- | ----------------------------------------- |
-| GET    | /health/live  | Process is running, _public_              |
-| GET    | /health/ready | MongoDB and Redis are reachable, _public_ |
+| Method | Path              | Purpose                                                 |
+| ------ | ----------------- | ------------------------------------------------------- |
+| GET    | /api/health/live  | Process is running, _public_                            |
+| GET    | /api/health/ready | MongoDB is reachable, and Redis if it is used, _public_ |
+| GET    | /api/cron         | Daily clean-up. Needs `CRON_SECRET`                     |
 
 Recent activity is derived from memory, conversation and version timestamps. A separate activity log is not planned unless review shows it is needed.

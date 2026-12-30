@@ -12,7 +12,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { useDropzone, type FileRejection } from 'react-dropzone';
 import { Controller, useForm } from 'react-hook-form';
-import { useNavigate } from 'react-router';
+import { useRouter } from '@/lib/navigation';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { UPLOAD_ACCEPT, type MemoryDetailDto } from '@memora/shared';
@@ -28,12 +28,10 @@ import {
   Textarea,
 } from '@/components/ui';
 import { api, messageOf } from '@/lib/api';
-import { useMemoryAction, useRefreshMemories } from '@/lib/queries';
+import { useConfig, useMemoryAction, useRefreshMemories } from '@/lib/queries';
 import { cn, formatBytes } from '@/lib/utils';
 import { useUi, type AddTab } from '@/stores/ui';
 import { TagInput } from './tag-input';
-
-const MAX_MB = 20;
 
 export function AddDialog() {
   const { add, openAdd, closeAdd } = useUi();
@@ -84,7 +82,7 @@ const noteSchema = z.object({
 });
 function NoteForm({ collectionId }: { collectionId?: string }) {
   const close = useUi((state) => state.closeAdd);
-  const navigate = useNavigate();
+  const router = useRouter();
   const form = useForm({
     resolver: zodResolver(noteSchema),
     defaultValues: { title: '', content: '', category: '', tags: [] as string[] },
@@ -98,7 +96,7 @@ function NoteForm({ collectionId }: { collectionId?: string }) {
     });
     close();
     toast.success('Note saved', {
-      action: { label: 'Open', onClick: () => void navigate(`/app/memories/${memory.id}`) },
+      action: { label: 'Open', onClick: () => router.push(`/app/memories/${memory.id}`) },
     });
   });
   return (
@@ -191,6 +189,8 @@ interface Upload {
 let nextId = 0;
 function FileForm({ initial, collectionId }: { initial: File[]; collectionId?: string }) {
   const [uploads, setUploads] = useState<Upload[]>([]);
+  // The host decides: Vercel accepts less than a server of your own.
+  const maxMb = useConfig().data?.maxUploadMb ?? 4;
   const refresh = useRefreshMemories();
   const close = useUi((state) => state.closeAdd);
   const started = useRef(false);
@@ -223,7 +223,7 @@ function FileForm({ initial, collectionId }: { initial: File[]; collectionId?: s
         state: 'failed',
         error:
           errors[0]?.code === 'file-too-large'
-            ? `Files can be up to ${MAX_MB} MB`
+            ? `Files can be up to ${maxMb} MB`
             : 'This file type is not supported',
       })),
     ]);
@@ -239,7 +239,7 @@ function FileForm({ initial, collectionId }: { initial: File[]; collectionId?: s
     onDropAccepted: (files) => void start(files),
     onDropRejected: reject,
     accept: UPLOAD_ACCEPT,
-    maxSize: MAX_MB * 1024 * 1024,
+    maxSize: maxMb * 1024 * 1024,
   });
   const busy = uploads.some((item) => item.state === 'uploading');
   return (
@@ -258,7 +258,7 @@ function FileForm({ initial, collectionId }: { initial: File[]; collectionId?: s
           {isDragActive ? 'Drop to upload' : 'Drop files here, or click to choose'}
         </p>
         <p className="mt-1 text-xs text-muted-foreground">
-          PDF, DOCX, PNG, JPG, WebP, TXT or MD, up to {MAX_MB} MB each
+          PDF, DOCX, PNG, JPG, WebP, TXT or MD, up to {maxMb} MB each
         </p>
       </div>
       {uploads.length > 0 && (

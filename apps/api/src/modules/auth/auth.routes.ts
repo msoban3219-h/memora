@@ -12,9 +12,11 @@ import {
 } from '@memora/shared';
 import { env, isProduction } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
+import { inBackground } from '../../jobs/queue.js';
 import { authLimiter, loginLimiter, twoFactorLimiter } from '../../middleware/rateLimit.js';
 import { AppError, forbidden, notFound } from '../../utils/errors.js';
 import { safeEqual } from '../../utils/crypto.js';
+import { canSendMail } from '../../utils/mailer.js';
 import { createRoutes } from '../../utils/route.js';
 import { toUserDto } from '../users/user.dto.js';
 import * as auth from './auth.service.js';
@@ -129,9 +131,12 @@ route(
   },
   async ({ body, req }) => {
     // Not awaited: waiting would make registered addresses answer more slowly.
-    void auth
-      .forgotPassword(body.email)
-      .catch((error: unknown) => (req.log ?? logger).error({ err: error }, 'Reset email failed'));
+    if (!canSendMail) throw new AppError(503, 'EMAIL_OFF', 'Password reset is not available on this server.');
+    inBackground(
+      auth
+        .forgotPassword(body.email)
+        .catch((error: unknown) => (req.log ?? logger).error({ err: error }, 'Reset email failed')),
+    );
     return { message: 'If that address has an account, a reset link is on its way.' };
   },
 );
@@ -152,7 +157,7 @@ const google = () => {
   return new OAuth2Client({
     clientId: env.GOOGLE_CLIENT_ID,
     clientSecret: env.GOOGLE_CLIENT_SECRET,
-    redirectUri: `${env.API_URL}/api/v1/auth/google/callback`,
+    redirectUri: `${env.WEB_URL}/api/v1/auth/google/callback`,
   });
 };
 // The callback is a cross-site navigation, so this short-lived cookie must be lax.

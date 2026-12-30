@@ -3,7 +3,7 @@ import { Command } from 'cmdk';
 import { FileUp, Hash, Keyboard, Link2, MessagesSquare, NotebookPen, Search } from 'lucide-react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useRouter } from '@/lib/navigation';
 import type { SuggestionDto } from '@memora/shared';
 import { Dialog, Kbd } from '@/components/ui';
 import { useDebounced } from '@/hooks/use-debounced';
@@ -37,7 +37,11 @@ export function CommandPalette() {
 function Palette({ close }: { close: () => void }) {
   const [text, setText] = useState('');
   const query = useDebounced(text.trim());
-  const navigate = useNavigate();
+  const router = useRouter();
+  const askAssistant = (question: string) => {
+    useUi.setState({ question });
+    router.push('/app/assistant');
+  };
   const { openAdd, setShortcutsOpen } = useUi();
   const { data: suggestions = [] } = useQuery({
     queryKey: ['memories', 'suggestions', query],
@@ -76,16 +80,12 @@ function Palette({ close }: { close: () => void }) {
             <Command.Item
               value="search"
               className={item}
-              onSelect={run(() => void navigate(`/app/search?q=${encodeURIComponent(typed)}`))}
+              onSelect={run(() => router.push(`/app/search?q=${encodeURIComponent(typed)}`))}
             >
               <Search />
               <span className="truncate">Search for “{typed}”</span>
             </Command.Item>
-            <Command.Item
-              value="ask"
-              className={item}
-              onSelect={run(() => void navigate('/app/assistant', { state: { question: typed } }))}
-            >
+            <Command.Item value="ask" className={item} onSelect={run(() => askAssistant(typed))}>
               <MessagesSquare />
               <span className="truncate">Ask the assistant “{typed}”</span>
             </Command.Item>
@@ -98,13 +98,12 @@ function Palette({ close }: { close: () => void }) {
                 key={`${suggestion.kind}-${suggestion.id ?? suggestion.label}`}
                 value={`${suggestion.kind}-${suggestion.id ?? suggestion.label}`}
                 className={item}
-                onSelect={run(
-                  () =>
-                    void navigate(
-                      suggestion.id
-                        ? `/app/memories/${suggestion.id}`
-                        : `/app/memories?tag=${encodeURIComponent(suggestion.label)}`,
-                    ),
+                onSelect={run(() =>
+                  router.push(
+                    suggestion.id
+                      ? `/app/memories/${suggestion.id}`
+                      : `/app/memories?tag=${encodeURIComponent(suggestion.label)}`,
+                  ),
                 )}
               >
                 {suggestion.kind === 'tag' ? <Hash /> : <NotebookPen />}
@@ -135,7 +134,7 @@ function Palette({ close }: { close: () => void }) {
                 key={page.to}
                 value={page.to}
                 className={item}
-                onSelect={run(() => void navigate(page.to))}
+                onSelect={run(() => router.push(page.to))}
               >
                 {page.label}
               </Command.Item>

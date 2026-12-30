@@ -8,10 +8,10 @@ import { MemoryCard } from '@/components/memory/memory-card';
 import { Markdown } from '@/components/markdown';
 import { ApiError, api } from '@/lib/api';
 import { useShortcuts } from '@/hooks/use-shortcuts';
-import { Answer, AssistantPage } from '@/pages/assistant';
-import { LoginPage, RegisterPage } from '@/pages/auth';
-import { MemoriesPage } from '@/pages/memories';
-import { SettingsPage } from '@/pages/settings';
+import { Answer, AssistantPage } from '@/screens/assistant';
+import { LoginPage, RegisterPage } from '@/screens/auth';
+import { MemoriesPage } from '@/screens/memories';
+import { SettingsPage } from '@/screens/settings';
 import { useAuth } from '@/stores/auth';
 import { useUi } from '@/stores/ui';
 import { data, failure, memory, page, renderPage, server, signIn, url, user } from './server';
@@ -174,10 +174,16 @@ describe('adding', () => {
   it('uploads several files and reports each result', async () => {
     signIn();
     // jsdom and Node disagree about FormData, so the call is replaced here. Real uploads are tested in the API suite.
+    const uploads = [
+      () => Promise.resolve(memory),
+      () => Promise.reject(new ApiError(415, 'X', 'This file is damaged')),
+    ];
+    const real = api.request;
     const request = vi
       .spyOn(api, 'request')
-      .mockResolvedValueOnce(memory)
-      .mockRejectedValueOnce(new ApiError(415, 'X', 'This file is damaged'));
+      .mockImplementation((path, options) =>
+        path === '/memories/upload' ? (uploads.shift()!() as never) : real(path, options),
+      );
     useUi.getState().openAdd('file');
     renderPage(<AddDialog />);
     await userEvent.upload(screen.getByLabelText('Choose files'), [
@@ -186,7 +192,7 @@ describe('adding', () => {
     ]);
     expect(await screen.findByText('This file is damaged')).toBeVisible();
     expect(screen.getByLabelText('Uploaded')).toBeVisible();
-    expect(request).toHaveBeenCalledTimes(2);
+    expect(uploads).toHaveLength(0);
     request.mockRestore();
   });
 });

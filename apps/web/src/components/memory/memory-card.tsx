@@ -1,5 +1,5 @@
 import { Archive, ArchiveRestore, MoreHorizontal, RotateCcw, Star, Trash2 } from 'lucide-react';
-import { Link } from 'react-router';
+import Link from 'next/link';
 import { toast } from 'sonner';
 import type { MemoryListItemDto } from '@memora/shared';
 import { Badge, Button, Card, Menu, MenuContent, MenuItem, MenuTrigger, Skeleton } from '@/components/ui';
@@ -36,7 +36,7 @@ export function MemoryCard({ memory, extra }: { memory: MemoryListItemDto; extra
         <TypeIcon type={memory.type} />
         <h3 className="min-w-0 flex-1 pt-1 leading-snug font-medium">
           <Link
-            to={`/app/memories/${memory.id}`}
+            href={`/app/memories/${memory.id}`}
             className="line-clamp-2 break-words outline-none after:absolute after:inset-0 after:rounded-xl"
           >
             {memory.title}
@@ -125,7 +125,7 @@ export function MemoryRow({
 }) {
   return (
     <Link
-      to={`/app/memories/${memory.id}`}
+      href={`/app/memories/${memory.id}`}
       className="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-muted"
     >
       <TypeIcon type={memory.type} />

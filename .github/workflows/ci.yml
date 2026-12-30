@@ -20,7 +20,8 @@ jobs:
         uses: actions/cache@v4
         with: { path: ~/.cache/mongodb-binaries, key: mongodb-7.0.28 }
       - run: npm ci
-      - run: npm run build -w @memora/shared
+      # The website uses the types of both.
+      - run: npm run build -w @memora/shared && npm run build -w @memora/api
       - run: npm run ${{ matrix.task }}
 
   # Real Redis (BullMQ) and real Atlas Search and Vector Search, which the normal tests replace.
@@ -63,10 +64,11 @@ jobs:
         shell: bash
         run: docker compose --progress plain up -d --build --wait --wait-timeout 180 2>&1 | tee start.log
       - run: node scripts/smoke.mjs http://localhost:8080
-      - name: Again, with the worker inside the API
+      - name: Again like on Vercel, without Redis, a worker or a disk
+        env: { DOCKER_REDIS_URL: '', DOCKER_STORAGE_DRIVER: database }
         run: |
-          docker compose rm --stop --force worker
-          RUN_WORKER=true docker compose up -d --wait --wait-timeout 120 api web
+          docker compose rm --stop --force worker redis
+          docker compose up -d --no-deps --wait --wait-timeout 120 app
           node scripts/smoke.mjs http://localhost:8080
       - name: Show what went wrong
         if: failure()

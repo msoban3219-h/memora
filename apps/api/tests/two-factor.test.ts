@@ -131,7 +131,7 @@ describe('Google sign-in', () => {
     const target = new URL(start.headers.location!);
     expect(target.origin).toBe('https://accounts.google.com');
     expect(target.searchParams.get('code_challenge_method')).toBe('S256');
-    expect(target.searchParams.get('redirect_uri')).toBe('http://localhost:4000/api/v1/auth/google/callback');
+    expect(target.searchParams.get('redirect_uri')).toBe('http://localhost:5173/api/v1/auth/google/callback');
     vi.spyOn(OAuth2Client.prototype, 'getToken').mockResolvedValue({
       tokens: { id_token: 'token' },
       res: null,

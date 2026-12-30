@@ -28,6 +28,8 @@ interface UiState {
   add: { open: boolean; tab: AddTab; files: File[]; collectionId?: string };
   openAdd: (tab?: AddTab, options?: { files?: File[]; collectionId?: string }) => void;
   closeAdd: () => void;
+  /** A question typed elsewhere, waiting for the assistant page to open. */
+  question: string | null;
 }
 export const useUi = create<UiState>((set) => ({
   theme: storedTheme(),
@@ -48,10 +50,12 @@ export const useUi = create<UiState>((set) => ({
   openAdd: (tab = 'note', options = {}) =>
     set({ add: { open: true, tab, files: options.files ?? [], collectionId: options.collectionId } }),
   closeAdd: () => set((state) => ({ add: { ...state.add, open: false, files: [] } })),
+  question: null,
 }));
 
-export function watchSystemTheme(): void {
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () =>
-    applyTheme(useUi.getState().theme),
-  );
+export function watchSystemTheme(): () => void {
+  const system = matchMedia('(prefers-color-scheme: dark)');
+  const update = () => applyTheme(useUi.getState().theme);
+  system.addEventListener('change', update);
+  return () => system.removeEventListener('change', update);
 }

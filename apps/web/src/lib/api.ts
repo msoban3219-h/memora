@@ -1,7 +1,7 @@
 import type { ApiErrorBody, AskEvent, AuthDto } from '@memora/shared';
 import { useAuth } from '@/stores/auth';
 
-const BASE = `${import.meta.env.VITE_API_URL ?? ''}/api/v1`;
+const BASE = '/api/v1';
 export const googleSignInUrl = `${BASE}/auth/google`;
 
 export class ApiError extends Error {

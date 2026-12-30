@@ -1,4 +1,5 @@
 import { logger } from '../config/logger.js';
+import { getRedis } from '../config/redis.js';
 import { generateInsight, usersWithRecentMemories } from '../modules/insights/insight.service.js';
 import { Memory, ProcessingJob } from '../modules/memories/memory.model.js';
 import { purgeMemory, purgeUser, requestReindexAll, TRASH_DAYS } from '../modules/memories/purge.service.js';
@@ -15,7 +16,8 @@ async function sweep(): Promise<void> {
   const stuck = await ProcessingJob.find({
     $or: [
       { state: 'queued', updatedAt: { $lt: new Date(now - 2 * 60_000) } },
-      { state: 'running', updatedAt: { $lt: new Date(now - 30 * 60_000) } },
+      // Without a separate worker, a host may stop a job after five minutes.
+      { state: 'running', updatedAt: { $lt: new Date(now - (getRedis() ? 30 : 6) * 60_000) } },
     ],
   })
     .setOptions({ allTenants: true })

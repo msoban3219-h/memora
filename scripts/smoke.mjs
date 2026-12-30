@@ -17,7 +17,7 @@ async function call(method, path, body) {
 const step = (text) => console.log(`ok  ${text}`);
 
 const page = await fetch(`${base}/login`);
-if (!page.ok || !(await page.text()).includes('id="root"')) throw new Error('The web app did not load');
+if (!page.ok || !(await page.text()).includes('Memora')) throw new Error('The web app did not load');
 step('web app');
 ({ accessToken: token } = await call('POST', '/auth/register', {
   name: 'Smoke test',

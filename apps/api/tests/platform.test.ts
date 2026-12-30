@@ -6,8 +6,8 @@ useServer();
 
 describe('platform', () => {
   it('reports health', async () => {
-    expect((await api().get('/health/live')).status).toBe(200);
-    expect((await api().get('/health/ready')).body).toMatchObject({
+    expect((await api().get('/api/health/live')).status).toBe(200);
+    expect((await api().get('/api/health/ready')).body).toMatchObject({
       status: 'ok',
       checks: { mongodb: 'ok' },
     });
@@ -30,7 +30,7 @@ describe('platform', () => {
     expect(res.headers['x-powered-by']).toBeUndefined();
   });
   it('only allows the web app origin', async () => {
-    const res = await api().get('/health/live').set('Origin', 'https://evil.example');
+    const res = await api().get('/api/health/live').set('Origin', 'https://evil.example');
     expect(res.headers['access-control-allow-origin']).not.toBe('https://evil.example');
     const allowed = await api()
       .options('/api/v1/memories')

@@ -1,9 +1,11 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
-import { afterAll, afterEach, beforeAll, beforeEach } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest';
 import { useAuth } from '@/stores/auth';
 import { useUi } from '@/stores/ui';
 import { server } from './server';
+
+vi.mock('next/navigation', () => import('./navigation'));
 
 // Browser features that jsdom does not have.
 Object.assign(window, {
@@ -19,6 +21,7 @@ Object.assign(window, {
     disconnect() {}
   },
   IntersectionObserver: class {
+    unobserve() {}
     observe() {}
     disconnect() {}
   },

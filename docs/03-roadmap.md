@@ -21,6 +21,7 @@ Related: [Architecture](01-architecture.md) · [Database and API](02-database-an
 - [x] Share links, export, version history, trash
 - [x] Usage charts, daily AI limit, model choice
 - [x] Command palette, shortcuts, light and dark themes, mobile layout
+- [x] One Next.js app for website and API, made for Vercel's free plan
 - [x] Docker, CI and deployment guide
 
 ## Verification
@@ -29,33 +30,37 @@ Checked on 2026-12-30 on Windows 10 with Node 24 and MongoDB 7.0.28.
 
 ### Run and passing
 
-| Check                                                   | Result                                                                                                                                                                                                        |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| API tests on a real MongoDB, including tenant isolation | 91 of 91                                                                                                                                                                                                      |
-| Interface tests                                         | 24 of 24                                                                                                                                                                                                      |
-| Lint, types, production build                           | Clean                                                                                                                                                                                                         |
-| `npm audit --omit=dev`                                  | 0 known vulnerabilities                                                                                                                                                                                       |
-| Smoke test on the production build                      | Passed                                                                                                                                                                                                        |
-| Browser, by hand                                        | Account cycle with password reset and deletion, two-factor setup and sign-in, notes, uploads, link saving, search, collections, sharing, versions, trash, insights, both themes, mobile width, offline screen |
-| Query plans, 5,000 of 20,000 memories                   | All checked lists use an index. Memory list 8 ms, dashboard 58 ms (medians)                                                                                                                                   |
-| Local search, 5,000 passages                            | Vector 278 ms, keyword 55 ms (medians)                                                                                                                                                                        |
+| Check                                                                | Result                                                                                                                                                                                                        |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| API tests on a real MongoDB, including tenant isolation              | 98 of 98                                                                                                                                                                                                      |
+| Interface tests                                                      | 24 of 24                                                                                                                                                                                                      |
+| Lint, types, production build                                        | Clean                                                                                                                                                                                                         |
+| `npm audit --omit=dev`                                               | 0 known vulnerabilities                                                                                                                                                                                       |
+| Production build with Vercel's settings (no Redis, files in MongoDB) | Passed: every page, sign-up, uploads, streaming, search, cron, rate limits                                                                                                                                    |
+| The same build copied outside the project                            | Passed: PDF, scanned PDF, DOCX and image, so no file is missing from the build                                                                                                                                |
+| Browser, by hand                                                     | Account cycle with password reset and deletion, two-factor setup and sign-in, notes, uploads, link saving, search, collections, sharing, versions, trash, insights, both themes, mobile width, offline screen |
+| Query plans, 5,000 of 20,000 memories                                | All checked lists use an index. Memory list 8 ms, dashboard 58 ms (medians)                                                                                                                                   |
+| Local search, 5,000 passages                                         | Vector 278 ms, keyword 55 ms (medians)                                                                                                                                                                        |
 
 The assistant, insights and image reading were tested with a stand-in for Gemini that gives canned answers. This proves the flow, not the quality of answers.
 
 ### Written but never run
 
-- [ ] Real Gemini calls, and the evaluation of answers (`npm run ai:check`, `npm run ai:eval`)
-- [ ] Redis and BullMQ, and the separate worker process
-- [ ] Atlas Vector Search and Atlas Search
-- [ ] Docker images, Compose and the GitHub Actions workflow (only their syntax was checked)
+- [x] Real Gemini calls: suggestions, search by meaning and a cited answer
+- [ ] The evaluation of answers (`npm run ai:eval -w @memora/api`)
+- [x] Redis and BullMQ with a separate worker (in GitHub Actions, before the move to Next.js)
+- [x] Atlas Vector Search and Atlas Search, on Atlas Local in GitHub Actions. Not yet on a hosted cluster
+- [ ] The new Docker image and the changed GitHub Actions workflow. Both passed before the move to Next.js
 - [ ] S3 storage, SMTP email
 - [ ] Google sign-in with a real account. The redirects, checks and session are tested with Google's replies simulated
-- [ ] Deployment to a public address
+- [ ] The complete app on Vercel. Until it is deployed, the public address shows only the old website
 
 ### Known gaps
 
 - An account made with a password cannot be linked to Google later.
 - Someone who loses both their phone and recovery codes cannot get back in without help from an administrator.
+- On Vercel's free plan, files are limited to 4 MB and one document has five minutes to finish.
+- Without email, a forgotten password cannot be reset, and the link to do so is hidden.
 - `RAG_MIN_SIMILARITY` is a guess until the evaluation is run.
 - No screen-reader test, load test or independent security review.
 - Two moderate advisories remain in the Tailwind typography plugin. It runs only at build time, on our own styles.

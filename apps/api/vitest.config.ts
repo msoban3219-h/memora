@@ -21,7 +21,6 @@ export default defineConfig({
       FILE_URL_SECRET: 'test-only-file-secret-0123456789abcdef',
       ENCRYPTION_KEY: 'test-only-encryption-key-0123456789abcdef',
       WEB_URL: 'http://localhost:5173',
-      API_URL: 'http://localhost:4000',
       LOCAL_STORAGE_DIR: '../../.data/test-files',
       RAG_MIN_SIMILARITY: '0.2',
       REDIS_URL: '',

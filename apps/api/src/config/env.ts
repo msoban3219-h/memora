@@ -4,13 +4,25 @@ import { z } from 'zod';
 
 // Load the nearest .env (apps/api or the repository root). Real environment variables win.
 if (process.env.NODE_ENV !== 'test') {
-  for (const file of [path.resolve('.env'), path.resolve('../../.env')]) {
-    if (existsSync(file)) {
-      process.loadEnvFile(file);
+  for (const file of [
+    path.resolve(/* turbopackIgnore: true */ '.env'),
+    path.resolve(/* turbopackIgnore: true */ '../../.env'),
+  ]) {
+    if (existsSync(/* turbopackIgnore: true */ file)) {
+      process.loadEnvFile(/* turbopackIgnore: true */ file);
       break;
     }
   }
 }
+
+// Vercel sets these itself, so a deployment there needs fewer settings.
+const onVercel = process.env.VERCEL === '1';
+const vercelUrl =
+  process.env.VERCEL_ENV === 'production'
+    ? process.env.VERCEL_PROJECT_PRODUCTION_URL
+    : process.env.VERCEL_URL;
+/** Vercel refuses requests over 4.5 MB. */
+const VERCEL_UPLOAD_MB = 4;
 
 const optional = z
   .string()
@@ -28,13 +40,16 @@ const schema = z
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().default(4000),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'silent']).default('info'),
-    WEB_URL: z.url().default('http://localhost:5173'),
-    API_URL: z.url().default('http://localhost:4000'),
-    TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+    WEB_URL: z.url().default(vercelUrl ? `https://${vercelUrl}` : 'http://localhost:5173'),
+    TRUST_PROXY: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .default(onVercel ? 1 : 0),
 
     MONGODB_URI: z.string().min(1),
     REDIS_URL: optional,
-    RUN_WORKER: flag(false),
+    CRON_SECRET: optional,
 
     JWT_SECRET: z.string().min(32, 'Use at least 32 random characters'),
     FILE_URL_SECRET: z.string().min(32, 'Use at least 32 random characters'),
@@ -45,7 +60,7 @@ const schema = z
     GOOGLE_CLIENT_ID: optional,
     GOOGLE_CLIENT_SECRET: optional,
 
-    STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
+    STORAGE_DRIVER: z.enum(['local', 'database', 's3']).default(onVercel ? 'database' : 'local'),
     LOCAL_STORAGE_DIR: z.string().default('../../.data/files'),
     S3_ENDPOINT: optional,
     S3_REGION: z.string().default('auto'),
@@ -74,7 +89,12 @@ const schema = z
     AI_DAILY_TOKEN_LIMIT: z.coerce.number().int().min(0).default(300_000),
     RAG_MIN_SIMILARITY: z.coerce.number().min(0).max(1).default(0.45),
 
-    MAX_UPLOAD_MB: z.coerce.number().min(1).max(100).default(20),
+    MAX_UPLOAD_MB: z.coerce
+      .number()
+      .min(1)
+      .max(100)
+      .default(20)
+      .transform((value) => (onVercel ? Math.min(value, VERCEL_UPLOAD_MB) : value)),
     MAX_PDF_PAGES: z.coerce.number().int().min(1).default(300),
     MAX_OCR_PAGES: z.coerce.number().int().min(0).default(40),
   })
@@ -87,15 +107,19 @@ const schema = z
         need(key, 'Required when STORAGE_DRIVER=s3');
       }
     }
+    if (onVercel && env.STORAGE_DRIVER === 'local')
+      ctx.addIssue({
+        code: 'custom',
+        path: ['STORAGE_DRIVER'],
+        message: 'Vercel has no permanent disk. Use database or s3',
+      });
     if (env.NODE_ENV === 'production') {
-      need('REDIS_URL', 'Required in production: jobs and rate limits must be shared between processes');
-      need('SMTP_URL', 'Required in production to send password reset emails');
       if (env.JWT_SECRET === env.FILE_URL_SECRET) {
         ctx.addIssue({ code: 'custom', path: ['FILE_URL_SECRET'], message: 'Must differ from JWT_SECRET' });
       }
     }
-    if (env.COOKIE_SAMESITE === 'none' && !env.API_URL.startsWith('https://')) {
-      ctx.addIssue({ code: 'custom', path: ['COOKIE_SAMESITE'], message: 'none requires an https API_URL' });
+    if (env.COOKIE_SAMESITE === 'none' && !env.WEB_URL.startsWith('https://')) {
+      ctx.addIssue({ code: 'custom', path: ['COOKIE_SAMESITE'], message: 'none requires an https WEB_URL' });
     }
   });
 

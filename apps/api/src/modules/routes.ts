@@ -33,11 +33,12 @@ import { getAi } from '../ai/provider.js';
 import { env } from '../config/env.js';
 import { aiLimiter } from '../middleware/rateLimit.js';
 import { notFound } from '../utils/errors.js';
+import { canSendMail } from '../utils/mailer.js';
 import { createRoutes } from '../utils/route.js';
 import { authRouter, googleEnabled } from './auth/auth.routes.js';
 import * as collections from './collections/collection.service.js';
 import * as conversations from './conversations/conversation.service.js';
-import { openLocalFile } from './files/storage.js';
+import { openSignedFile } from './files/storage.js';
 import * as insights from './insights/insight.service.js';
 import { memoryRouter } from './memories/memory.routes.js';
 import * as notifications from './notifications/notification.service.js';
@@ -316,7 +317,12 @@ system(
     auth: false,
     response: publicConfigDto,
   },
-  async () => ({ googleSignIn: googleEnabled, aiAvailable: getAi() !== null }),
+  async () => ({
+    googleSignIn: googleEnabled,
+    aiAvailable: getAi() !== null,
+    passwordReset: canSendMail,
+    maxUploadMb: env.MAX_UPLOAD_MB,
+  }),
 );
 system(
   { method: 'get', path: '/ai/models', summary: 'AI models you can choose', response: modelsDto },
@@ -326,18 +332,18 @@ system(
     models: env.AI_ALLOWED_MODELS,
   }),
 );
-if (env.STORAGE_DRIVER === 'local') {
+if (env.STORAGE_DRIVER !== 's3') {
   system(
     {
       method: 'get',
       path: '/files/:token',
-      summary: 'Open a signed local file link',
+      summary: 'Open a signed file link',
       auth: false,
       params: z.object({ token: z.string().max(3000) }),
       produces: 'file',
     },
     async ({ params: { token }, res }) => {
-      const file = openLocalFile(token);
+      const file = openSignedFile(token);
       if (!file) throw notFound('File');
       res.setHeader('Content-Type', file.contentType);
       res.setHeader('Content-Disposition', file.disposition);

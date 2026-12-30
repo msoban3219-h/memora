@@ -9,10 +9,12 @@ import swaggerUi from 'swagger-ui-express';
 import { env } from './config/env.js';
 import { logger } from './config/logger.js';
 import { getRedis } from './config/redis.js';
+import { enqueue } from './jobs/queue.js';
 import { errorHandler, notFoundHandler } from './middleware/errors.js';
 import { apiLimiter } from './middleware/rateLimit.js';
 import { apiRouter } from './modules/routes.js';
 import { buildOpenApi } from './openapi.js';
+import { safeEqual } from './utils/crypto.js';
 import { withTimeout } from './utils/text.js';
 
 export function createApp(): Express {
@@ -33,11 +35,11 @@ export function createApp(): Express {
         }),
         res: (res: { statusCode: number }) => ({ statusCode: res.statusCode }),
       },
-      autoLogging: { ignore: (req) => req.url?.startsWith('/health') ?? false },
+      autoLogging: { ignore: (req) => req.url?.startsWith('/api/health') ?? false },
     }),
   );
-  app.get('/health/live', (_req, res) => void res.json({ status: 'ok' }));
-  app.get('/health/ready', async (_req, res) => {
+  app.get('/api/health/live', (_req, res) => void res.json({ status: 'ok' }));
+  app.get('/api/health/ready', async (_req, res) => {
     const check = async (work: () => Promise<unknown>) => {
       try {
         await withTimeout(work(), 2000, 'timeout');
@@ -58,10 +60,20 @@ export function createApp(): Express {
     res.status(ready ? 200 : 503).json({ status: ready ? 'ok' : 'unavailable', checks });
   });
 
+  // Vercel calls this once a day with the secret. Without a secret the address does not exist.
+  app.get('/api/cron', async (req, res, next) => {
+    if (!env.CRON_SECRET) return next();
+    if (!safeEqual(req.headers.authorization ?? '', `Bearer ${env.CRON_SECRET}`))
+      return void res.status(401).json({ status: 'unauthorized' });
+    await enqueue('sweep', {}, 'sweep');
+    if (new Date().getUTCDay() === 1) await enqueue('weekly-insights', {}, 'weekly');
+    res.json({ status: 'started' });
+  });
+
   app.use(helmet());
   app.use(cors({ origin: new URL(env.WEB_URL).origin, credentials: true, maxAge: 600 }));
 
-  const spec = buildOpenApi(`${env.API_URL}/api/v1`);
+  const spec = buildOpenApi(`${env.WEB_URL}/api/v1`);
   app.get('/api/openapi.json', (_req, res) => void res.json(spec));
   app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(spec, { customSiteTitle: 'Memora API' }));
 

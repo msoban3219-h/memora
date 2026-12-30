@@ -1,8 +1,11 @@
 import { createReadStream } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import mongoose, { type Types } from 'mongoose';
 import { env } from '../../config/env.js';
 import { safeEqual, sign } from '../../utils/crypto.js';
 
@@ -16,6 +19,8 @@ export interface Storage {
   put(key: string, body: Buffer, contentType: string): Promise<void>;
   get(key: string): Promise<Buffer>;
   delete(key: string): Promise<void>;
+  /** Only for storage that Memora serves itself. */
+  open?(key: string): Readable;
   /** A link that works for a few minutes. Callers must check ownership first. */
   signedUrl(key: string, options: UrlOptions): Promise<string>;
 }
@@ -54,9 +59,22 @@ class S3Storage implements Storage {
   }
 }
 
-const localRoot = path.resolve(env.LOCAL_STORAGE_DIR);
+/** A link to Memora itself. The signature proves that the owner was checked. */
+async function ownUrl(key: string, options: UrlOptions): Promise<string> {
+  const payload = Buffer.from(
+    JSON.stringify({
+      k: key,
+      t: options.contentType,
+      n: options.downloadName,
+      e: Date.now() + SIGNED_URL_SECONDS * 1000,
+    }),
+  ).toString('base64url');
+  return `${env.WEB_URL}/api/v1/files/${payload}.${sign(payload, env.FILE_URL_SECRET)}`;
+}
+
+const localRoot = path.resolve(/* turbopackIgnore: true */ env.LOCAL_STORAGE_DIR);
 function localPath(key: string): string {
-  const target = path.resolve(localRoot, key);
+  const target = path.resolve(/* turbopackIgnore: true */ localRoot, key);
   if (!target.startsWith(localRoot + path.sep)) throw new Error('Invalid storage key');
   return target;
 }
@@ -73,21 +91,41 @@ class LocalStorage implements Storage {
   async delete(key: string) {
     await rm(localPath(key), { force: true });
   }
-  async signedUrl(key: string, options: UrlOptions) {
-    const payload = Buffer.from(
-      JSON.stringify({
-        k: key,
-        t: options.contentType,
-        n: options.downloadName,
-        e: Date.now() + SIGNED_URL_SECONDS * 1000,
-      }),
-    ).toString('base64url');
-    return `${env.API_URL}/api/v1/files/${payload}.${sign(payload, env.FILE_URL_SECRET)}`;
-  }
+  signedUrl = ownUrl;
+  open = (key: string) => createReadStream(localPath(key));
 }
 
-/** Opens a file from a signed local link, or returns null if the link is invalid or expired. */
-export function openLocalFile(token: string) {
+/**
+ * Keeps files in MongoDB (GridFS). For hosts without a permanent disk, it needs no second service.
+ * The free Atlas cluster is small, so use S3 for more than a demo.
+ */
+export class DatabaseStorage implements Storage {
+  private get bucket() {
+    return new mongoose.mongo.GridFSBucket(mongoose.connection.db!, { bucketName: 'files' });
+  }
+  // Keys are used as ids, so every file exists once.
+  private id = (key: string) => key as unknown as Types.ObjectId;
+
+  async put(key: string, body: Buffer, contentType: string) {
+    await this.delete(key);
+    await pipeline(
+      Readable.from([body]),
+      this.bucket.openUploadStreamWithId(this.id(key), key, { metadata: { contentType } }),
+    );
+  }
+  async get(key: string) {
+    return Buffer.concat(await this.open(key).toArray());
+  }
+  async delete(key: string) {
+    const found = await this.bucket.find({ _id: this.id(key) }).hasNext();
+    if (found) await this.bucket.delete(this.id(key));
+  }
+  signedUrl = ownUrl;
+  open = (key: string): Readable => this.bucket.openDownloadStream(this.id(key));
+}
+
+/** Opens a file from a signed link, or returns null if the link is invalid or expired. */
+export function openSignedFile(token: string) {
   const [payload, signature] = token.split('.');
   if (!payload || !signature || !safeEqual(signature, sign(payload, env.FILE_URL_SECRET))) return null;
   const data = JSON.parse(Buffer.from(payload, 'base64url').toString()) as {
@@ -96,14 +134,15 @@ export function openLocalFile(token: string) {
     n?: string;
     e: number;
   };
-  if (data.e < Date.now()) return null;
+  const store = getStorage();
+  if (data.e < Date.now() || !store.open) return null;
   return {
-    stream: createReadStream(localPath(data.k)),
+    stream: store.open(data.k),
     contentType: data.t,
     disposition: disposition(data.n),
   };
 }
 
 let storage: Storage | null = null;
-export const getStorage = (): Storage =>
-  (storage ??= env.STORAGE_DRIVER === 's3' ? new S3Storage() : new LocalStorage());
+const DRIVERS = { s3: S3Storage, database: DatabaseStorage, local: LocalStorage };
+export const getStorage = (): Storage => (storage ??= new DRIVERS[env.STORAGE_DRIVER]());

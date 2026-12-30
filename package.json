@@ -16,7 +16,7 @@
     "dev": "npm run build -w @memora/shared && concurrently -k -n db,shared,api,web -c yellow,gray,green,cyan \"npm run db\" \"npm run dev -w @memora/shared\" \"npm run dev -w @memora/api\" \"npm run dev -w @memora/web\"",
     "dev:worker": "npm run dev:worker -w @memora/api",
     "build": "npm run build -w @memora/shared && npm run build -w @memora/api && npm run build -w @memora/web",
-    "typecheck": "npm run build -w @memora/shared && npm run typecheck -w @memora/api && npm run typecheck -w @memora/web",
+    "typecheck": "npm run build -w @memora/shared && npm run build -w @memora/api && npm run typecheck -w @memora/api && npm run typecheck -w @memora/web",
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "npm run test -w @memora/api && npm run test -w @memora/web",

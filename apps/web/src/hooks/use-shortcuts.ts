@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useNavigate } from 'react-router';
+import { useRouter } from '@/lib/navigation';
 import { useUi } from '@/stores/ui';
 
 export const GO_KEYS: Record<string, { to: string; label: string }> = {
@@ -15,7 +15,7 @@ const isTyping = (target: EventTarget | null) =>
   (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 
 export function useShortcuts(): void {
-  const navigate = useNavigate();
+  const router = useRouter();
   useEffect(() => {
     let goUntil = 0;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -39,7 +39,7 @@ export function useShortcuts(): void {
       if (go && Date.now() < goUntil) {
         goUntil = 0;
         event.preventDefault();
-        void navigate(go.to);
+        router.push(go.to);
       } else if (key === 'g') goUntil = Date.now() + 1200;
       else if (key === 'n') {
         event.preventDefault();
@@ -54,5 +54,5 @@ export function useShortcuts(): void {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [navigate]);
+  }, [router]);
 }

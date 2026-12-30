@@ -5,6 +5,7 @@ import { env } from '../config/env.js';
 import { getRedis } from '../config/redis.js';
 import { verifyChallenge } from '../modules/auth/tokens.js';
 import { AppError } from '../utils/errors.js';
+import { MongoRateLimitStore } from './mongoStore.js';
 
 const byIp = (req: Request) => ipKeyGenerator(req.ip ?? 'unknown');
 
@@ -13,6 +14,7 @@ function limiter(
   limit: number,
   windowMs: number,
   key: (req: Request) => string | Promise<string>,
+  shared = true,
 ): RequestHandler {
   const redis = getRedis();
   return rateLimit({
@@ -31,7 +33,9 @@ function limiter(
               redis.call(command, ...args) as Promise<RedisReply>,
           }),
         }
-      : {}),
+      : shared && env.NODE_ENV === 'production'
+        ? { store: new MongoRateLimitStore(name) }
+        : {}),
     handler: () => {
       throw new AppError(429, 'RATE_LIMITED', 'Too many requests. Please wait a moment and try again.');
     },
@@ -39,7 +43,8 @@ function limiter(
 }
 
 const MINUTE = 60_000;
-export const apiLimiter = limiter('api', 600, MINUTE, byIp);
+// Counted in memory when there is no Redis, because a database write for every request costs more than it protects.
+export const apiLimiter = limiter('api', 600, MINUTE, byIp, false);
 /** Limits password guessing per address and account. */
 export const loginLimiter = limiter('login', 10, 15 * MINUTE, (req) => {
   const body = req.body as { email?: unknown } | undefined;

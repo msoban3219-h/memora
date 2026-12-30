@@ -3,11 +3,11 @@ import { render } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
 import type { ReactElement } from 'react';
-import { MemoryRouter, Route, Routes } from 'react-router';
 import { Toaster } from 'sonner';
 import type { MemoryListItemDto, UserDto } from '@memora/shared';
 import { createQueryClient } from '@/lib/queries';
 import { useAuth } from '@/stores/auth';
+import { openAt } from './navigation';
 
 export const url = (path: string) => `*/api/v1${path}`;
 export const data = (value: unknown, status = 200) => HttpResponse.json({ data: value }, { status });
@@ -20,7 +20,9 @@ export const failure = (
 ) => HttpResponse.json({ error: { code, message, details, requestId: 'r' } }, { status });
 
 export const server = setupServer(
-  http.get(url('/config'), () => data({ googleSignIn: false, aiAvailable: true })),
+  http.get(url('/config'), () =>
+    data({ googleSignIn: false, aiAvailable: true, passwordReset: true, maxUploadMb: 20 }),
+  ),
   http.get(url('/tags'), () => data([])),
   http.get(url('/collections'), () => data([])),
 );
@@ -64,14 +66,10 @@ export function renderPage(
   element: ReactElement,
   { path = '/', at = path }: { path?: string; at?: string } = {},
 ) {
+  openAt(at, path);
   return render(
     <QueryClientProvider client={createQueryClient()}>
-      <MemoryRouter initialEntries={[at]}>
-        <Routes>
-          <Route path={path} element={element} />
-          <Route path="*" element={<p>Other page</p>} />
-        </Routes>
-      </MemoryRouter>
+      {element}
       <Toaster />
     </QueryClientProvider>,
   );

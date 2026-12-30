@@ -27,7 +27,12 @@ export const sessionDto = z.object({
   lastUsedAt: date,
   current: z.boolean(),
 });
-export const publicConfigDto = z.object({ googleSignIn: z.boolean(), aiAvailable: z.boolean() });
+export const publicConfigDto = z.object({
+  googleSignIn: z.boolean(),
+  aiAvailable: z.boolean(),
+  passwordReset: z.boolean(),
+  maxUploadMb: z.number(),
+});
 
 export const memoryListItemDto = z.object({
   id,

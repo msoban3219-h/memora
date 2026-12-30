@@ -1,3 +1,5 @@
+'use client';
+
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
@@ -22,12 +24,14 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useDropzone } from 'react-dropzone';
-import { Link, NavLink, Navigate, Outlet, ScrollRestoration, useLocation, useNavigate } from 'react-router';
+import Link from 'next/link';
+import { useRouter, usePathname } from '@/lib/navigation';
 import { CommandPalette, ShortcutsDialog } from '@/components/command-palette';
 import { Logo } from '@/components/logo';
 import { Offline } from '@/components/offline';
+import { Redirect } from '@/components/redirect';
 import { AddDialog } from '@/components/memory/add-dialog';
 import {
   Button,
@@ -70,18 +74,18 @@ export function useLogout() {
   });
 }
 
-export function AppLayout() {
+export function AppLayout({ children }: { children: ReactNode }) {
   const status = useAuth((state) => state.status);
-  const location = useLocation();
+  const pathname = usePathname();
   if (status === 'loading') return <Spinner label="Opening your memories" />;
   if (status === 'offline') return <Offline />;
-  if (status === 'out') return <Navigate to="/login" replace state={{ from: location.pathname }} />;
-  return <Shell />;
+  if (status === 'out') return <Redirect to={`/login?next=${encodeURIComponent(pathname)}`} />;
+  return <Shell>{children}</Shell>;
 }
 
-function Shell() {
+function Shell({ children }: { children: ReactNode }) {
   const [navOpen, setNavOpen] = useState(false);
-  const { pathname } = useLocation();
+  const pathname = usePathname();
   const openAdd = useUi((state) => state.openAdd);
   useShortcuts();
   useEffect(() => setNavOpen(false), [pathname]);
@@ -123,7 +127,7 @@ function Shell() {
           tabIndex={-1}
           className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 outline-none sm:px-6 lg:py-8"
         >
-          <Outlet />
+          {children}
         </main>
       </div>
       {isDragActive && (
@@ -137,8 +141,26 @@ function Shell() {
       <AddDialog />
       <CommandPalette />
       <ShortcutsDialog />
-      <ScrollRestoration />
     </div>
+  );
+}
+
+function NavItem({ to, exact, children }: { to: string; exact?: boolean; children: ReactNode }) {
+  const pathname = usePathname();
+  const active = pathname === to || (!exact && pathname.startsWith(`${to}/`));
+  return (
+    <Link
+      href={to}
+      aria-current={active ? 'page' : undefined}
+      className={cn(
+        'flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors',
+        active
+          ? 'bg-accent font-medium text-accent-foreground'
+          : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+      )}
+    >
+      {children}
+    </Link>
   );
 }
 
@@ -146,7 +168,7 @@ function Sidebar() {
   const user = useAuth((state) => state.user);
   return (
     <div className="flex h-full flex-col p-3">
-      <Link to="/app" className="mb-5 rounded-lg px-2 pt-2">
+      <Link href="/app" className="mb-5 rounded-lg px-2 pt-2">
         <Logo />
       </Link>
       <nav aria-label="Main" className="flex flex-1 flex-col justify-between overflow-y-auto">
@@ -154,28 +176,17 @@ function Sidebar() {
           <ul key={index} className="space-y-0.5">
             {group.map(({ to, label, icon: Icon, end }) => (
               <li key={to}>
-                <NavLink
-                  to={to}
-                  end={end}
-                  className={({ isActive }) =>
-                    cn(
-                      'flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors',
-                      isActive
-                        ? 'bg-accent font-medium text-accent-foreground'
-                        : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-                    )
-                  }
-                >
+                <NavItem to={to} exact={end}>
                   <Icon className="size-4" aria-hidden />
                   {label}
-                </NavLink>
+                </NavItem>
               </li>
             ))}
           </ul>
         ))}
       </nav>
       <Link
-        to="/app/settings/profile"
+        href="/app/settings/profile"
         className="mt-3 flex items-center gap-2.5 rounded-lg border-t px-2 pt-3 pb-1 hover:text-primary"
       >
         <Avatar />
@@ -214,7 +225,7 @@ export function Avatar({ className }: { className?: string }) {
 function TopBar({ onMenu }: { onMenu: () => void }) {
   const { openAdd, setPaletteOpen } = useUi();
   const logout = useLogout();
-  const navigate = useNavigate();
+  const router = useRouter();
   return (
     <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b bg-background/90 px-3 backdrop-blur sm:px-6">
       <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open menu" onClick={onMenu}>
@@ -243,7 +254,7 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
             <Avatar />
           </MenuTrigger>
           <MenuContent>
-            <MenuItem onSelect={() => void navigate('/app/settings')}>
+            <MenuItem onSelect={() => router.push('/app/settings')}>
               <Settings />
               Settings
             </MenuItem>
@@ -301,7 +312,7 @@ function ThemeMenu() {
 function Notifications() {
   const { data } = useNotifications();
   const client = useQueryClient();
-  const navigate = useNavigate();
+  const router = useRouter();
   const refresh = () => client.invalidateQueries({ queryKey: ['notifications'] });
   const read = useMutation({
     mutationFn: (id: string) => api.patch(`/notifications/${id}/read`),
@@ -344,7 +355,7 @@ function Notifications() {
               className="items-start"
               onSelect={() => {
                 if (!item.read) read.mutate(item.id);
-                if (item.link) void navigate(item.link);
+                if (item.link) router.push(item.link);
               }}
             >
               <span

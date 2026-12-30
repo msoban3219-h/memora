@@ -3,6 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./handler": {
+      "types": "./dist/handler.d.ts",
+      "default": "./dist/handler.js"
+    }
+  },
   "scripts": {
     "dev": "tsx watch --include ../../.env src/server.ts",
     "dev:test-ai": "tsx watch tests/dev-with-test-ai.ts",

@@ -12,7 +12,7 @@ Memora does three things: **capture** (save anything), **understand** (extract, 
 | Capability | User-facing features                                                               | Depends on                 |
 | ---------- | ---------------------------------------------------------------------------------- | -------------------------- |
 | Capture    | Notes, text, PDF, DOCX, images, URLs, drag and drop                                | Storage, validation, queue |
-| Understand | Extraction, OCR, embeddings, suggested category, tags and summary                  | Worker, Gemini             |
+| Understand | Extraction, OCR, embeddings, suggested category, tags and summary                  | Background jobs, Gemini    |
 | Recall     | Keyword, semantic and hybrid search, AI assistant with citations, related memories | Search indexes, RAG        |
 | Organise   | Collections, tags, favorites, archive, trash, version history                      | MongoDB                    |
 | Reflect    | Dashboard, weekly insights, usage analytics                                        | Scheduled jobs             |
@@ -29,27 +29,26 @@ Two product rules shape the design:
 flowchart TB
     user([User browser])
 
-    subgraph client[Web app: React and Vite]
-        ui[Pages and components]
-        query[TanStack Query: server state]
-        store[Zustand: UI state and access token]
+    subgraph app[One Next.js app on Vercel]
+        subgraph client[Website: React]
+            ui[Pages and components]
+            query[TanStack Query: server state]
+            store[Zustand: interface state and access token]
+        end
+        subgraph server[API: Express inside a Next.js route]
+            mw[Middleware: rate limit, auth, validation]
+            modules[Feature modules: auth, memories, search, chat]
+            rag[RAG service]
+        end
+        subgraph background[Background jobs]
+            ingest[Document pipeline]
+            enrich[Enrichment and insights]
+            clean[Purge and recovery sweeps]
+        end
     end
 
-    subgraph server[API process: Express]
-        mw[Middleware: rate limit, auth, validation]
-        modules[Feature modules: auth, memories, search, chat]
-        rag[RAG service]
-    end
-
-    subgraph background[Worker process: BullMQ]
-        ingest[Document pipeline]
-        enrich[Enrichment and insights]
-        clean[Purge and recovery sweeps]
-    end
-
-    mongo[(MongoDB Atlas: data, text index, vector index)]
-    redis[(Redis: queues and rate limits)]
-    files[(Private object storage)]
+    cron([Vercel Cron, daily])
+    mongo[(MongoDB Atlas: data, files, rate limits, text and vectors)]
     gemini[[Gemini API]]
 
     user --> ui
@@ -59,24 +58,37 @@ flowchart TB
     mw --> modules
     modules --> rag
     modules --> mongo
-    modules --> files
-    modules -->|enqueue| redis
-    mw --> redis
+    modules -->|after the response| background
+    cron --> clean
     rag --> mongo
     rag --> gemini
-    redis -->|jobs| ingest
-    redis -->|jobs| enrich
-    redis -->|jobs| clean
-    ingest --> files
     ingest --> mongo
     ingest --> gemini
     enrich --> mongo
     enrich --> gemini
     clean --> mongo
-    clean --> files
 ```
 
-This is a **modular monolith with a separate worker**. The API and worker share one codebase but start from different entry points, so a 200-page PDF cannot slow down login, and each can be scaled alone. Microservices would add deployment and consistency problems without a benefit at this size.
+This is a **modular monolith**. Next.js serves the pages, and one catch-all route, `apps/web/src/pages/api/[...path].ts`, hands every `/api` request to the Express app. Website and API therefore share one address, one deployment and one login cookie.
+
+Three choices need a reason:
+
+- **Express stays, inside Next.js.** Rewriting about 60 endpoints as route handlers would add risk and no feature. Express is also independent of the host: the same app runs on Vercel, in Docker or alone in tests.
+- **The API uses the Pages Router, the pages use the App Router.** Only a Pages API route gives Express the real Node.js request and response, which it needs for uploads and streaming.
+- **The screens are client components.** They show private data that needs the access token, and that token exists only in the browser's memory. Next.js provides routing, the document, its security headers and the server.
+
+### Running without a permanent server
+
+Vercel starts copies of the app when visits arrive and may stop them afterwards. That changes four things:
+
+| Need            | On a permanent server                | On Vercel                                                                             |
+| --------------- | ------------------------------------ | ------------------------------------------------------------------------------------- |
+| Background jobs | Worker process with BullMQ and Redis | After the response, kept alive with `waitUntil` for at most five minutes              |
+| Lost jobs       | BullMQ retries                       | Every job is also a MongoDB record. A sweep on visits and once a day starts it again  |
+| Files           | A folder, or S3                      | MongoDB GridFS, or S3                                                                 |
+| Rate limits     | Redis                                | MongoDB for sign-in, upload and AI limits. The general limit is counted per copy only |
+
+The left column still works: set `REDIS_URL` and start `worker.ts`. Docker Compose does this.
 
 ### Request path
 
@@ -92,10 +104,16 @@ This is a **modular monolith with a separate worker**. The API and worker share 
 ```text
 memora/                       repository root
   apps/
-    web/src/                  components, pages, layouts, hooks, services, stores, utils
+    web/src/
+      app/                    Next.js routes: one small file per address
+      pages/api/[...path].ts  hands /api requests to Express
+      proxy.ts                Content-Security-Policy with a new nonce per visit
+      screens/                what the routes show
+      components/  layouts/  hooks/  lib/  stores/
     api/src/
-      server.ts               API entry point
-      worker.ts               worker entry point
+      handler.ts              entry point used by Next.js
+      server.ts               entry point for development
+      worker.ts               optional worker for a server of your own
       config/                 validated environment, database, redis, logger
       modules/                auth, users, memories, collections, conversations,
                               insights, notifications, sharing, usage
@@ -121,10 +139,10 @@ Changes from the structure in the brief:
 sequenceDiagram
     actor U as User
     participant A as API
-    participant S as Object storage
+    participant S as File storage
     participant M as MongoDB
-    participant Q as Redis queue
-    participant W as Worker
+    participant Q as Job queue
+    participant W as Background job
     participant G as Gemini
 
     U->>A: Upload file
@@ -150,7 +168,7 @@ sequenceDiagram
 
 Reliability decisions:
 
-- **Lost jobs.** The job record is committed with the memory. If Redis fails before the enqueue, a sweep finds stale `queued` records and enqueues them again.
+- **Lost jobs.** The job record is committed with the memory. If the process stops, a sweep finds jobs that are queued or running for too long and starts them again. After eight attempts the document is marked as failed, so one that never finishes cannot loop forever.
 - **Duplicate runs.** Jobs are idempotent. Chunks are written under a new `version`, and search only trusts the version the memory points to. A crash halfway never exposes partial results.
 - **Retries.** Temporary errors (429, 5xx, timeouts) retry with exponential backoff. Permanent errors (encrypted or corrupt file) fail at once with a clear message. Users can retry failed jobs.
 
@@ -249,12 +267,13 @@ A small labelled set of documents and questions, including unanswerable and adve
 | CSRF                    | Only the auth endpoints use cookies. They use `SameSite` and an `Origin` check                                                                                                                                                        |
 | Account discovery       | Identical responses for unknown email and wrong password, and for password reset                                                                                                                                                      |
 | Password handling       | bcrypt cost 12. Maximum 72 **bytes**, because bcrypt ignores anything longer                                                                                                                                                          |
-| Malicious files         | Signature check, 20 MB and 300-page limits, decompression limits for DOCX, depth and size limits for HTML, parsing in the worker with a timeout                                                                                       |
-| File access             | Private bucket. Short-lived signed URLs issued after an ownership check                                                                                                                                                               |
+| Malicious files         | Signature check, size and 300-page limits, decompression limits for DOCX, depth and size limits for HTML, parsing with a timeout                                                                                                      |
+| File access             | Private storage. Short-lived signed URLs issued after an ownership check                                                                                                                                                              |
 | SSRF through saved URLs | HTTP(S) only, block private and metadata IP ranges, pin the resolved IP, re-check every redirect, cap time and size                                                                                                                   |
+| Injected scripts        | Strict Content-Security-Policy. A script runs only with the nonce of that visit                                                                                                                                                       |
 | Shared links            | 256-bit random token stored hashed, optional expiry, revocable, limited field list, `noindex`                                                                                                                                         |
-| Abuse and cost          | Redis rate limits per IP and per user, plus a daily AI token budget per user                                                                                                                                                          |
-| Leaked secrets          | Environment validated at startup, `.env` ignored by git, tokens and content redacted from logs                                                                                                                                        |
+| Abuse and cost          | Rate limits per IP and per user, plus a daily AI token budget per user                                                                                                                                                                |
+| Leaked secrets          | Environment validated at startup, `.env` ignored by git and left out of the build, tokens and content redacted from logs                                                                                                              |
 
 Known trade-off: a revoked session's access token stays valid until it expires, at most 15 minutes. Checking the session on every request would close this at the cost of a database read. Sensitive actions such as changing a password will do that check.
 
@@ -276,7 +295,8 @@ Google's pricing page states that **free-tier Gemini content is used to improve 
 | `@langchain/google-genai` still depends on the older `@google/generative-ai` SDK. LangChain says `@langchain/google` will replace it | Use **`@langchain/google`** (`ChatGoogle`). It is pre-1.0, so pin it and hide it behind an interface |
 | `@langchain/google` exports no embeddings class                                                                                      | Use Google's own **`@google/genai`** for embeddings                                                  |
 | An Atlas free cluster allows **3** search and vector indexes in total, 0.5 GB and 100 operations per second                          | Use two indexes. Title suggestions use an ordinary query. Keep vectors small                         |
-| BullMQ loses jobs if Redis evicts keys                                                                                               | Redis must use `maxmemory-policy noeviction`                                                         |
+| Vercel refuses requests over 4.5 MB and stops functions after 5 minutes on the free plan                                             | Uploads are limited to 4 MB there, and long jobs are restarted or marked as failed                   |
+| BullMQ loses jobs if Redis evicts keys                                                                                               | If Redis is used, set `maxmemory-policy noeviction`                                                  |
 
 ### Gemini models
 
@@ -294,7 +314,7 @@ All three have a free tier. Names are configuration, because Google retires mode
 
 | Area                | Packages (current version)                                                                                                                                            |
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Web core            | react 19.3, vite 8.4, react-router 8.5, tailwindcss 4.3, shadcn/ui, lucide-react 1.97                                                                                 |
+| Web core            | next 16.5, react 19.3, @vercel/functions 4.0, tailwindcss 4.3, shadcn/ui, lucide-react 1.97                                                                           |
 | Web state and forms | @tanstack/react-query 5.109, zustand 5.1, react-hook-form 7.94, @hookform/resolvers 7.1, zod 4.6                                                                      |
 | Web interface       | motion 15.0 (the current name of Framer Motion), recharts 3.11, cmdk 1.1, sonner 2.0, react-markdown 10.1                                                             |
 | API core            | express 5.3, mongoose 9.14, ioredis 6.2, bullmq 6.9, pino 10.4, pino-http 11.0                                                                                        |
@@ -308,25 +328,25 @@ All three have a free tier. Names are configuration, because Google retires mode
 
 Choices where the brief allowed options:
 
-- **S3-compatible storage over Cloudinary.** Files are private documents, not public media, and signed URLs fit that directly. Cloudflare R2 is the suggested host. A local-disk driver covers development and tests.
-- **Vitest over Jest.** It shares Vite's configuration and works across the whole repository.
+- **Files in MongoDB (GridFS) on the free setup.** They are private documents, not public media, so Cloudinary does not fit. GridFS needs no second account. The free cluster holds 0.5 GB in total, so use the S3 driver for more than a demo.
+- **Vitest over Jest.** It is fast, needs little configuration and works across the whole repository.
 - **npm workspaces, no Turborepo.** Three packages do not need a build orchestrator.
 - **Gemini for OCR.** It avoids running a heavy OCR engine on a small server. Without AI consent, image text is not extracted, and the interface will say so.
 - **LangChain where it helps:** chat model, structured output, prompt templates and text splitting. Retrieval is written by hand, because tenant isolation and scoring should be visible in our own code.
 
 ## 7. Environments and deployment
 
-| Part           | Development                         | Suggested production                |
-| -------------- | ----------------------------------- | ----------------------------------- |
-| Web            | Vite dev server                     | Vercel or Cloudflare Pages          |
-| API and worker | `tsx watch`, two processes          | Render or Railway, one service each |
-| MongoDB        | `npm run db`, a local replica set   | Atlas, larger tier as data grows    |
-| Redis          | Not needed. Jobs run inside the API | Managed Redis with `noeviction`     |
-| Files          | Local disk                          | Cloudflare R2                       |
+| Part            | Development                                              | Vercel                          | Your own server (Docker)     |
+| --------------- | -------------------------------------------------------- | ------------------------------- | ---------------------------- |
+| Website         | `next dev` on port 5173                                  | Next.js                         | Next.js, standalone build    |
+| API             | `tsx watch` on port 4000, reached through `/api` on 5173 | Inside Next.js                  | Inside Next.js               |
+| Background jobs | Inside the API                                           | After the response, daily sweep | Worker with BullMQ and Redis |
+| MongoDB         | `npm run db`, a local replica set                        | Atlas                           | Container, or Atlas          |
+| Files           | Local folder                                             | GridFS                          | Volume, or S3                |
 
-**Search drivers.** `SEARCH_DRIVER=local` compares vectors inside the API and uses MongoDB's own text index. It suits development and small data: about 0.3 seconds for 5,000 passages. `atlas` uses Atlas Vector Search and Atlas Search.
+**Search drivers.** `SEARCH_DRIVER=local` compares vectors inside the API and uses MongoDB's own text index. It suits development, a demo and small data: about 0.3 seconds for 5,000 passages. `atlas` uses Atlas Vector Search and Atlas Search.
 
-- **Domains.** Serve the web app and API under one site, such as `app.example.com` and `api.example.com`, or proxy `/api` through the web host. Otherwise browsers may block the refresh cookie as third-party.
+- **Domains.** Website and API always share one address, so browsers never treat the sign-in cookie as third-party.
 - **Tests.** Most integration tests use `mongodb-memory-server` as a replica set, which supports transactions. Real vector search tests need Atlas or MongoDB's `mongodb-atlas-local` Docker image. They are set up to run in CI with that image.
 
 ## 8. Assumptions
@@ -334,6 +354,6 @@ Choices where the brief allowed options:
 1. The product is named **Memora**, chosen after the brief, which called it Recall.
 2. One user equals one tenant. There are no teams or shared workspaces.
 3. The interface is in English. Search works on other languages, with text ranking tuned for English.
-4. Limits are 20 MB per file and 300 pages per PDF, both configurable.
+4. Limits are 20 MB per file and 300 pages per PDF, both configurable. On Vercel a file can have at most 4 MB.
 5. Deleted memories can be recovered for 30 days.
 6. Billing and payments are out of scope.

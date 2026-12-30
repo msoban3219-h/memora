@@ -2,17 +2,16 @@
 # Create .env first with "npm run setup". This file is for trying Memora on one machine.
 name: memora
 
-x-api: &api
-  image: memora-api
+x-service: &service
   restart: unless-stopped
-  environment: &api-env
+  environment: &environment
     NODE_ENV: production
     WEB_URL: http://localhost:8080
-    API_URL: http://localhost:8080
-    TRUST_PROXY: 1
     MONGODB_URI: mongodb://mongo:27017/memora?replicaSet=rs0
-    REDIS_URL: redis://redis:6379
-    RUN_WORKER: ${RUN_WORKER:-false}
+    # "DOCKER_REDIS_URL= docker compose up app" runs without Redis and a worker, like on Vercel.
+    REDIS_URL: ${DOCKER_REDIS_URL-redis://redis:6379}
+    STORAGE_DRIVER: ${DOCKER_STORAGE_DRIVER:-local}
+    CRON_SECRET: ${CRON_SECRET:-}
     SMTP_URL: smtp://mail:1025
     JWT_SECRET: ${JWT_SECRET:?Run npm run setup first}
     FILE_URL_SECRET: ${FILE_URL_SECRET:?Run npm run setup first}
@@ -31,32 +30,29 @@ x-api: &api
   stop_grace_period: 30s
 
 services:
-  web:
-    build: { context: ., dockerfile: docker/web.Dockerfile }
-    image: memora-web
-    restart: unless-stopped
-    ports: ['127.0.0.1:8080:8080']
-    depends_on: { api: { condition: service_healthy } }
-  api:
-    <<: *api
-    # Only this service builds the image. Two builds of one name can fail with "already exists".
-    build: { context: ., dockerfile: docker/api.Dockerfile }
-    # Not in the image, because the worker shares it and has no port. "disable: true" there breaks "up --wait".
+  # The website and the API.
+  app:
+    <<: *service
+    build: { context: ., dockerfile: docker/Dockerfile, target: app }
+    image: memora-app
+    ports: ['127.0.0.1:8080:3000']
     healthcheck:
       test:
         [
           'CMD',
           'node',
           '-e',
-          "fetch('http://127.0.0.1:4000/health/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+          "fetch('http://127.0.0.1:3000/api/health/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
         ]
       interval: 15s
       timeout: 4s
       start_period: 20s
+  # Has no port, so it has no health check. Adding "disable: true" would break "up --wait".
   worker:
-    <<: *api
-    depends_on: { api: { condition: service_healthy } }
-    command: ['node', 'dist/worker.js']
+    <<: *service
+    build: { context: ., dockerfile: docker/Dockerfile, target: worker }
+    image: memora-worker
+    depends_on: { app: { condition: service_healthy } }
     # Reading untrusted documents happens here, so its memory is limited.
     mem_limit: 1g
   mongo:

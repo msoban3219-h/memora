@@ -34,6 +34,7 @@ import { excerpt, mapLimit } from '../utils/text.js';
 import type { Attempt } from './queue.js';
 
 const EMBED_CONCURRENCY = 4;
+const MAX_ATTEMPTS = 8;
 
 /** Thrown when a newer edit or a deletion makes this run pointless. */
 class Superseded extends Error {}
@@ -56,6 +57,12 @@ export async function ingest(
   );
   if (!job) return;
   const version = job.version;
+  if (job.attempts > MAX_ATTEMPTS) {
+    // The process was stopped every time, so the document is probably too large for this host.
+    const error = new PermanentJobError('This took too long to process. Try a smaller file.');
+    await markFailed(job.memoryId, userId, jobId, version, error, true);
+    return;
+  }
   const current = { _id: job.memoryId, userId, deletedAt: null, pendingVersion: version };
   const setStatus = async (status: MemoryStatus) => {
     // timestamps: false keeps "recently updated" about the user's own edits.
