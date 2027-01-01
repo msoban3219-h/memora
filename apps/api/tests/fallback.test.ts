@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { forgetBusyModels, streamWithFallback } from '../src/ai/fallback.js';
+import { forgetBusyModels, modelOrder, streamWithFallback } from '../src/ai/fallback.js';
+import { env } from '../src/config/env.js';
 
 const failure = (statusCode: number) => Object.assign(new Error('from the vendor'), { statusCode });
 const parts = async function* (...items: (string | Error)[]) {
@@ -38,6 +39,12 @@ describe('model fallback', () => {
     return received;
   };
 
+  it('always has another model to try, also when the fast one was chosen', () => {
+    const { AI_CHAT_MODEL: chat, AI_FAST_MODEL: fast } = env;
+    expect(modelOrder(chat)).toEqual([chat, fast]);
+    expect(modelOrder(fast)).toEqual([fast, chat]);
+    expect(modelOrder(fast, true)).toEqual([fast]);
+  });
   it('stays with the chosen model when it works', async () => {
     expect(await run(() => Promise.resolve(parts('a', 'b')))).toEqual(['first: a', 'first: b']);
   });

@@ -1,14 +1,21 @@
+import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { AppError } from '../utils/errors.js';
 
 const SKIP_MS = 2 * 60_000;
 const busyUntil = new Map<string, number>();
 
-/** Overload is worth trying another model for. A wrong key or a bad request is not. */
-function isBusy(error: unknown): boolean {
+function statusOf(error: unknown): number {
   const { statusCode, status } = error as { statusCode?: unknown; status?: unknown };
-  return [429, 500, 502, 503, 504].includes(Number(statusCode ?? status));
+  return Number(statusCode ?? status);
 }
+/** Overload is worth trying another model for. A wrong key or a bad request is not. */
+const isBusy = (error: unknown) => [429, 500, 502, 503, 504].includes(statusOf(error));
+
+/** The requested model first, then the others. Either configured model can stand in for the other. */
+export const modelOrder = (requested: string, quick = false): string[] => [
+  ...new Set([requested, env.AI_FAST_MODEL, ...(quick ? [] : [env.AI_CHAT_MODEL])]),
+];
 
 /**
  * Streams from the first model that starts answering within `patienceMs`. A model that was busy or silent
@@ -36,7 +43,10 @@ export async function* streamWithFallback<T>(
     } catch (error) {
       if (started || signal?.aborted || !(silence.signal.aborted || isBusy(error))) throw error;
       busyUntil.set(model, Date.now() + SKIP_MS);
-      logger.warn({ model, silent: silence.signal.aborted }, 'AI model is busy');
+      logger.warn(
+        { model, silent: silence.signal.aborted, status: statusOf(error) || undefined },
+        'AI model is busy',
+      );
     } finally {
       clearTimeout(timer);
     }

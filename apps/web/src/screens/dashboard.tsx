@@ -141,7 +141,7 @@ function Overview({ data }: { data: DashboardDto }) {
           </div>
           <div className="mt-4 h-36" role="img" aria-label={`${saved} memories saved in the last 14 days`}>
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={data.daily} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
+              <BarChart data={data.daily} margin={{ top: 4, right: 16, bottom: 0, left: 16 }}>
                 <XAxis
                   dataKey="day"
                   tickLine={false}

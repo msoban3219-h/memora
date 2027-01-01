@@ -49,6 +49,7 @@ export async function planQuestion(
   try {
     const { data, usage } = await ai.structured({
       schema: planSchema,
+      quick: true,
       system: `You turn a question about a person's own saved items into a search plan. Today is ${new Date().toISOString().slice(0, 10)}. Do not answer the question.`,
       prompt: `Conversation so far:\n${history.map((turn) => `${turn.role}: ${turn.content.slice(0, 500)}`).join('\n') || '(none)'}\n\nQuestion: ${question}`,
     });

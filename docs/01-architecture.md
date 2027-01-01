@@ -306,7 +306,7 @@ Google's pricing page states that **free-tier Gemini content is used to improve 
 | Planning, tagging, summaries, OCR | `gemini-3.5-flash-lite` | $0.30 / $2.50                             |
 | Embeddings                        | `gemini-embedding-2`    | $0.20 / not applicable                    |
 
-If the chosen model is busy or silent for 15 seconds, `AI_FAST_MODEL` answers instead and the busy one is skipped for two minutes. The model is never changed in the middle of an answer, and each answer stores the model that wrote it.
+If the chosen model is busy or silent for 15 seconds, the other configured model (`AI_FAST_MODEL`, or `AI_CHAT_MODEL` when the fast one was chosen) answers instead and the busy one is skipped for two minutes. The model is never changed in the middle of an answer, and each answer stores the model that wrote it.
 
 All three have a free tier. Names are configuration, because Google retires models often. Settings offer an allowlist, never a free-text model name.
 

@@ -4,7 +4,7 @@ import { ChatGoogle } from '@langchain/google';
 import type { z } from 'zod';
 import { EMBEDDING_DIMENSIONS, env } from '../config/env.js';
 import type { TokenUsage } from '../modules/usage/usage.model.js';
-import { streamWithFallback } from './fallback.js';
+import { modelOrder, streamWithFallback } from './fallback.js';
 
 export interface ChatTurn {
   role: 'user' | 'assistant';
@@ -26,6 +26,8 @@ export interface AiProvider {
     system: string;
     prompt: string;
     model?: string;
+    /** Fail instead of waiting for the slower model. For steps that the caller can do without. */
+    quick?: boolean;
   }): Promise<{ data: T; usage: TokenUsage; model?: string }>;
   stream(request: {
     system: string;
@@ -87,10 +89,11 @@ class GeminiProvider implements AiProvider {
     system: string;
     prompt: string;
     model?: string;
+    quick?: boolean;
   }) {
     const messages = toMessages(request.system, [{ role: 'user', content: request.prompt }]);
     const results = streamWithFallback(
-      [request.model ?? env.AI_FAST_MODEL, env.AI_FAST_MODEL],
+      modelOrder(request.model ?? env.AI_FAST_MODEL, request.quick),
       async (model, signal) => {
         const chain = this.chat(model).withStructuredOutput<T>(request.schema, { includeRaw: true });
         const result = await chain.invoke(messages, { signal });
@@ -114,7 +117,7 @@ class GeminiProvider implements AiProvider {
   async *stream(request: { system: string; turns: ChatTurn[]; model: string; signal?: AbortSignal }) {
     const messages = toMessages(request.system, request.turns);
     const stream = streamWithFallback(
-      [request.model, env.AI_FAST_MODEL],
+      modelOrder(request.model),
       (model, signal) => this.chat(model).stream(messages, { signal }),
       { patienceMs: 15_000, signal: request.signal },
     );
